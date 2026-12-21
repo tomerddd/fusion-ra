@@ -6,7 +6,9 @@
   "codeowners": [
     "@tomerddd"
   ],
-  "requirements": [],
+  "requirements": [
+    "fusion-ra==0.1.0"
+  ],
   "documentation": "https://github.com/tomerddd/fusion-ra#music-assistant-provider",
   "mdns_discovery": [
     "_airplay._tcp.local."
