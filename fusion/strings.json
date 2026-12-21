@@ -1,11 +1,11 @@
 {
   "manifest": {
-    "description": "Control Fusion marine stereos over an NMEA 2000 gateway: power, zone volumes, mute, source, transport and now-playing."
+    "description": "Control Fusion Marine Audio stereos (a Garmin brand) over an NMEA 2000 gateway: power, zone volumes, mute, source, transport and now-playing."
   },
   "setup_flow": {
     "user": {
       "title": "Connect to the NMEA 2000 gateway",
-      "description": "Enter the gateway that connects your Fusion stereo's NMEA 2000 network to the LAN. On a Yacht Devices gateway, set a server to TCP, NMEA 2000 (RAW), Bidirectional, and let only this provider use it.",
+      "description": "Enter the gateway that connects your Fusion (Garmin) stereo's NMEA 2000 network to the LAN. On a Yacht Devices gateway, set a server to TCP, NMEA 2000 (RAW), Bidirectional, and let only this provider use it.",
       "data": {
         "host": "Gateway address",
         "port": "Port"

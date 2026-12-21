@@ -1,13 +1,15 @@
 # fusion-ra
 
-Direct control of **Fusion marine stereos** from Python and from **Music Assistant**, without
+Direct control of **Fusion Marine Audio** stereos (a **Garmin** brand; formerly Fusion Entertainment)
+from Python and from **Music Assistant**, without
 Signal K or any other middleware. fusion-ra speaks Fusion's own NMEA 2000 messages
 (PGN 126720 commands, PGN 130820 status) through a network NMEA 2000 gateway.
 
-Developed and tested on a Fusion **Apollo MS-RA770** (4 zones) through a **Yacht Devices YDWG-02**.
+Developed and tested on a Fusion by Garmin **Apollo MS-RA770** (4 zones) through a **Yacht Devices YDWG-02**.
 Other Fusion units that speak the same N2K protocol (RA670, RA210, WB-series, ...) should work. Reports welcome.
 
-> Not affiliated with or endorsed by Fusion Entertainment or Garmin.
+> Independent project. Not affiliated with or endorsed by Garmin Ltd. or Fusion Entertainment.
+> Fusion and Garmin are trademarks of their respective owners.
 
 ## What you get
 
@@ -26,7 +28,7 @@ does not (gateways occasionally drop frames).
 ## Music Assistant provider
 
 `fusion/` is a [Music Assistant](https://music-assistant.io) 2.11+ player provider, available in the
-MA **community catalog** (Settings → Marketplace → enable the community catalog → *Fusion Marine Stereo*).
+MA **community catalog** (Settings → Marketplace → enable the community catalog → *Fusion Marine Audio (Garmin)*).
 It does not create a separate player. It attaches a *control* protocol to the stereo's existing
 AirPlay player (matched by the unit's serial number and MAC address). MA streams audio over
 AirPlay, and fusion-ra handles power, master and per-zone volume, mute, Fusion sources,

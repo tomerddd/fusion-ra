@@ -5,14 +5,14 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "fusion-ra"
 dynamic = ["version"]
-description = "Control Fusion marine stereos (Apollo MS-RA770 and family) over NMEA 2000 gateways, with pluggable transports"
+description = "Control Fusion Marine Audio stereos (a Garmin brand; Apollo MS-RA770 and family) over NMEA 2000 gateways"
 readme = "README.md"
 license = "Apache-2.0"
 license-files = ["LICENSE", "NOTICE"]
 authors = [{ name = "Tomer Dvir" }]
 requires-python = ">=3.11"
 dependencies = []
-keywords = ["fusion", "marine", "stereo", "nmea2000", "n2k", "music-assistant", "yacht-devices"]
+keywords = ["fusion", "garmin", "fusion-marine-audio", "marine", "stereo", "nmea2000", "n2k", "music-assistant", "yacht-devices"]
 classifiers = [
   "Development Status :: 4 - Beta",
   "Framework :: AsyncIO",

@@ -1,4 +1,4 @@
-"""Fusion marine stereo control provider for Music Assistant.
+"""Fusion Marine Audio (Garmin) stereo control provider for Music Assistant.
 
 Talks to Fusion stereos over NMEA 2000 (Fusion PGN 126720/130820) through a network gateway,
 using the fusion-ra library. It adds a CONTROL protocol to the stereo's existing AirPlay player:

@@ -1,13 +1,13 @@
 {
   "type": "player",
   "domain": "fusion",
-  "name": "Fusion Marine Stereo",
-  "description": "Control Fusion marine stereos (Apollo MS-RA770 and family) over an NMEA 2000 network gateway on your LAN: power, zone volumes, mute, source, transport and now-playing. Audio plays through the stereo's own AirPlay receiver. Talks only to your gateway.",
+  "name": "Fusion Marine Audio (Garmin)",
+  "description": "Control Fusion Marine Audio stereos, a Garmin brand (Apollo MS-RA770 and family), over an NMEA 2000 network gateway on your LAN: power, zone volumes, mute, source, transport and now-playing. Audio plays through the stereo's own AirPlay receiver. Talks only to your gateway. Not affiliated with Garmin.",
   "codeowners": [
     "@tomerddd"
   ],
   "requirements": [
-    "fusion-ra==0.1.1"
+    "fusion-ra==0.1.2"
   ],
   "documentation": "https://github.com/tomerddd/fusion-ra#music-assistant-provider",
   "mdns_discovery": [

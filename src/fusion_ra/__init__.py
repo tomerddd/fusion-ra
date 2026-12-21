@@ -1,4 +1,4 @@
-"""Direct control of Fusion marine stereos over NMEA 2000 gateways."""
+"""Direct control of Fusion Marine Audio (Garmin) stereos over NMEA 2000 gateways."""
 
 from .device import Capability, FusionUnit, Source, Track, UnitState, Zone
 from .errors import CommandNotConfirmed, FusionConnectionError, FusionError, TransmitError
@@ -9,7 +9,7 @@ from .transport.base import FrameTransport, MessageTransport
 from .transport.n2k_bridge import N2kMessageTransport
 from .transport.ydraw import YDRawTcpTransport
 
-__version__ = "0.1.1"
+__version__ = "0.1.2"
 
 __all__ = [
     "Capability", "CommandNotConfirmed", "FrameTransport", "FusionConnectionError", "FusionError",
