@@ -25,7 +25,8 @@ does not (gateways occasionally drop frames).
 
 ## Music Assistant provider
 
-`ma_provider/fusion/` is a [Music Assistant](https://music-assistant.io) 2.11+ player provider.
+`fusion/` is a [Music Assistant](https://music-assistant.io) 2.11+ player provider, available in the
+MA **community catalog** (Settings → Marketplace → enable the community catalog → *Fusion Marine Stereo*).
 It does not create a separate player. It attaches a *control* protocol to the stereo's existing
 AirPlay player (matched by the unit's serial number and MAC address). MA streams audio over
 AirPlay, and fusion-ra handles power, master and per-zone volume, mute, Fusion sources,

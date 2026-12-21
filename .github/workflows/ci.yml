@@ -28,3 +28,12 @@ jobs:
       - run: pip install build twine
       - run: python -m build
       - run: twine check dist/*
+  # the checks every release gets in the Music Assistant community catalog
+  catalog:
+    strategy:
+      matrix:
+        channel: [nightly, "2.11"]
+    uses: music-assistant/community-catalog/.github/workflows/check-provider.yml@main
+    with:
+      folder: fusion
+      channel: ${{ matrix.channel }}
