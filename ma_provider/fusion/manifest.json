@@ -1,0 +1,16 @@
+{
+  "type": "player",
+  "domain": "fusion",
+  "name": "Fusion Marine Stereo",
+  "description": "Control Fusion marine stereos (Apollo MS-RA770 and family) over an NMEA 2000 gateway: power, zone volumes, mute, source, transport and now-playing. Audio is played through the stereo's own AirPlay/UPnP receiver.",
+  "codeowners": [
+    "@tomerddd"
+  ],
+  "requirements": [],
+  "documentation": "https://github.com/tomerddd/fusion-ra#music-assistant-provider",
+  "mdns_discovery": [
+    "_airplay._tcp.local."
+  ],
+  "stage": "beta",
+  "depends_on": "airplay"
+}

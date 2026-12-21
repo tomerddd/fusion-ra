@@ -1,0 +1,19 @@
+{
+  "manifest": {
+    "description": "Control Fusion marine stereos over an NMEA 2000 gateway: power, zone volumes, mute, source, transport and now-playing."
+  },
+  "setup_flow": {
+    "user": {
+      "title": "Connect to the NMEA 2000 gateway",
+      "description": "Enter the gateway that connects your Fusion stereo's NMEA 2000 network to the LAN. On a Yacht Devices gateway, set a server to TCP, NMEA 2000 (RAW), Bidirectional, and let only this provider use it.",
+      "data": {
+        "host": "Gateway address",
+        "port": "Port"
+      }
+    },
+    "error": {
+      "cannot_connect": "Could not connect to the gateway on that address and port.",
+      "no_fusion_unit": "Connected, but no Fusion stereo answered within 10 seconds. Is the stereo powered and on the NMEA 2000 network?"
+    }
+  }
+}

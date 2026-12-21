@@ -1,0 +1,96 @@
+# fusion-ra
+
+Direct control of **Fusion marine stereos** from Python and from **Music Assistant**, without
+Signal K or any other middleware. fusion-ra speaks Fusion's own NMEA 2000 messages
+(PGN 126720 commands, PGN 130820 status) through a network NMEA 2000 gateway.
+
+Developed and tested on a Fusion **Apollo MS-RA770** (4 zones) through a **Yacht Devices YDWG-02**.
+Other Fusion units that speak the same N2K protocol (RA670, RA210, WB-series, ...) should work. Reports welcome.
+
+> Not affiliated with or endorsed by Fusion Entertainment or Garmin.
+
+## What you get
+
+| | |
+|---|---|
+| Power | on / off |
+| Volume | per zone (0–24), or a master level that scales all enabled zones keeping their balance |
+| Mute | on / off (global on Fusion units) |
+| Source | select any Fusion source (AM, FM, Bluetooth, AUX, Optical, AirPlay, UPnP, USB, ...) |
+| Transport | play, pause, next, previous (media sources) |
+| Live state | power, zones and their names, volumes, tone, source list, now playing (title / artist / album / position), FM frequency |
+
+Commands are confirmed: the library waits until the stereo reports the new state and resends if it
+does not (gateways occasionally drop frames).
+
+## Music Assistant provider
+
+`ma_provider/fusion/` is a [Music Assistant](https://music-assistant.io) 2.11+ player provider.
+It does not create a separate player. It attaches a *control* protocol to the stereo's existing
+AirPlay player (matched by the unit's serial number and MAC address). MA streams audio over
+AirPlay, and fusion-ra handles power, master and per-zone volume, mute, Fusion sources,
+transport and now-playing for the stereo's own sources (Bluetooth, FM, ...).
+
+To play several Fusion units together (e.g. an RA770 and an SRX400), put their AirPlay players in an
+**MA sync group**. That avoids Fusion PartyBus and its audible delay. Keep the units *un-grouped*
+in PartyBus.
+
+Setup asks for the gateway address and checks that a Fusion unit is reachable. Use
+*Reconfigure* on the provider to change it later.
+
+## Gateway setup (Yacht Devices YDWG-02 / YDEN-02)
+
+In the gateway's web UI, enable a spare **Server**: **TCP**, **NMEA 2000 (RAW)**,
+**Bidirectional**, on a free port (e.g. `1458`).
+
+**Give fusion-ra a server of its own.** The gateway silently drops transmitted frames when
+several clients share one TCP server. fusion-ra resends unconfirmed frames, but a dedicated
+server is far more reliable.
+
+## Library usage
+
+```python
+import asyncio
+from fusion_ra import connect_ydraw
+
+async def main():
+    net = connect_ydraw("192.0.2.10", 1458)
+    net.on_unit_added = lambda unit: print("found", unit.state.name)
+    await net.start()
+    await asyncio.sleep(10)
+    for unit in net.units.values():
+        print(unit.state.name, [z.volume for z in unit.zones], unit.state.current_source)
+        await unit.set_zone_volume(0, 8)      # zone 1 -> 8 (confirmed)
+    await net.stop()
+
+asyncio.run(main())
+```
+
+### Layout
+- `fusion_ra.protocol`: N2K framing (CAN ID, fast-packet) and the Fusion message codec (pure, no I/O)
+- `fusion_ra.transport`: pluggable links
+  - `FrameTransport` (raw CAN frames): `YDRawTcpTransport` (Yacht Devices RAW over TCP)
+  - `MessageTransport` (whole N2K messages): `N2kMessageTransport` wraps any frame transport.
+    Message-level gateways (e.g. Actisense) or a future Fusion-over-IP link implement this directly.
+- `fusion_ra.device`: `FusionUnit`, the live state model plus async, confirmed commands
+- `fusion_ra.network`: `FusionNetwork`, which discovers Fusion units on the bus
+
+Not yet supported: other gateways (Actisense, SocketCAN, which would need an ISO address claim),
+units without NMEA 2000 (e.g. MS-SRX400, which is controllable only over Fusion's IP protocol),
+seeking within a track.
+
+## Development
+
+```bash
+pip install -e '.[test]'
+pytest            # unit tests, including a fake gateway; no hardware needed
+ruff check src tests tools
+```
+`tools/` has live helpers that talk to a real gateway (status readout, command round-trip,
+traffic sniffer). They send real commands to the stereo.
+
+## Credits & license
+
+Apache-2.0. Fusion protocol knowledge comes from
+[signalk-fusion-stereo](https://github.com/sbender9/signalk-fusion-stereo) and the
+[canboat](https://github.com/canboat/canboat) PGN database (both Apache-2.0). See [NOTICE](NOTICE).

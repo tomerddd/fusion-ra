@@ -1,0 +1,8 @@
+fusion-ra
+Copyright 2026 Tomer Dvir
+
+Fusion protocol knowledge is derived from, and ported to Python from:
+  - signalk-fusion-stereo (https://github.com/sbender9/signalk-fusion-stereo), Apache-2.0, by Scott Bender
+  - canboat PGN database (https://github.com/canboat/canboat), Apache-2.0
+  - @signalk/n2k-signalk Fusion PGN 130820 mapping, Apache-2.0
+Changes: re-implemented in Python; added a pluggable transport layer and passive state tracking.
