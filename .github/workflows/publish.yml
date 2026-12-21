@@ -1,0 +1,44 @@
+name: Publish to PyPI
+# Runs when a GitHub release is published. Uploads via PyPI Trusted Publishing
+# (no API token): PyPI must list publisher tomerddd/fusion-ra, workflow
+# publish.yml, environment "pypi".
+on:
+  release:
+    types: [published]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Tag must match package version
+        run: |
+          pkg=$(python -c "import re;print(re.search(r'__version__\s*=\s*[\"\']([^\"\']+)', open('src/fusion_ra/__init__.py').read()).group(1))")
+          tag="${GITHUB_REF_NAME#v}"
+          echo "tag=$tag package=$pkg"
+          test "$tag" = "$pkg" || { echo "::error::Release tag $GITHUB_REF_NAME does not match __version__ $pkg"; exit 1; }
+      - run: pip install build twine
+      - run: python -m build
+      - run: twine check dist/*
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/project/fusion-ra/
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@release/v1
