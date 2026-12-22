@@ -9,7 +9,7 @@ from .transport.base import FrameTransport, MessageTransport
 from .transport.n2k_bridge import N2kMessageTransport
 from .transport.ydraw import YDRawTcpTransport
 
-__version__ = "0.1.2"
+__version__ = "0.1.3"
 
 __all__ = [
     "Capability", "CommandNotConfirmed", "FrameTransport", "FusionConnectionError", "FusionError",
