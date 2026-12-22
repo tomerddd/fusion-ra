@@ -42,7 +42,7 @@ class FusionPlayer(ZoneControl):
         super().__init__(provider, protocol_id)
         self.unit = unit
         self.zone = 0
-        self._attr_name = unit.state.name or (info.model if info else "Fusion stereo")
+        self._attr_name = self._zone_name(unit, info.model if info else "Fusion stereo")
         # The main zone: where the unit's AirPlay receiver (which reports no zone) plays.
         self._attr_device_info = device_info(info, mac, ip, MAIN_ZONE)
         self._attr_supported_features = {
@@ -102,6 +102,11 @@ class FusionPlayer(ZoneControl):
         self._on_unit_update()
 
     # ------------------------------------------------------------------ state mapping
+    @staticmethod
+    def _zone_name(unit: FusionUnit, fallback: str) -> str:
+        """The player is zone 1: named as the stereo names that zone (Saloon, say), else the unit."""
+        return unit.state.zones[0].name or unit.state.name or fallback
+
     def _zone_ids(self) -> list[tuple[int, str]]:
         """The unit's other zones and their protocol ids."""
         return [(z.index, zone_protocol_id(self.protocol_id, z.index)) for z in self.unit.zones[1:]]
@@ -109,8 +114,7 @@ class FusionPlayer(ZoneControl):
     def _sync_from_unit(self) -> None:
         self._sync_zone()
         s = self.unit.state
-        if s.name:
-            self._attr_name = s.name
+        self._attr_name = self._zone_name(self.unit, self._attr_name)
         others = self._zone_ids()
         self._attr_can_group_with = {zid for _, zid in others}
         members = [zid for z, zid in others if s.zones[z].volume > 0]

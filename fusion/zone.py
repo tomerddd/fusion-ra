@@ -207,6 +207,6 @@ class FusionZonePlayer(ZoneControl):
     def _sync_from_unit(self) -> None:
         self._sync_zone()
         s = self.unit.state
-        self._attr_name = s.zones[self.zone].name or f"{s.name or 'Fusion'} zone {self.zone + 1}"
+        self._attr_name = s.zones[self.zone].name or f"Zone {self.zone + 1}"
         self._attr_synced_to = self.main_protocol_id if self.level > 0 else None
         self._attr_playback_state = PlaybackState.IDLE

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.1
+
+### Music Assistant provider
+- The main player is named as the stereo names zone 1 (Saloon, for example), like the other zone
+  players, instead of after the unit. A zone whose name has not arrived yet reads "Zone N".
+
 ## 0.2.0
 
 ### Music Assistant provider
