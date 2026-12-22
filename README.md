@@ -16,7 +16,7 @@ Other Fusion units that speak the same N2K protocol (RA670, RA210, WB-series, ..
 | | |
 |---|---|
 | Power | on / off |
-| Volume | per zone (0–24), or a master level that scales all enabled zones keeping their balance |
+| Volume | per zone (0–24), or all zones at once |
 | Mute | on / off (global on Fusion units) |
 | Source | select any Fusion source (AM, FM, Bluetooth, AUX, Optical, AirPlay, UPnP, USB, ...) |
 | Transport | play, pause, next, previous (media sources) |
@@ -29,14 +29,26 @@ does not (gateways occasionally drop frames).
 
 `fusion/` is a [Music Assistant](https://music-assistant.io) 2.11+ player provider, available in the
 MA **community catalog** (Settings → Marketplace → enable the community catalog → *Fusion Marine Audio (Garmin)*).
-It does not create a separate player. It attaches a *control* protocol to the stereo's existing
-AirPlay player (matched by the unit's serial number and MAC address). MA streams audio over
-AirPlay, and fusion-ra handles power, master and per-zone volume, mute, Fusion sources,
-transport and now-playing for the stereo's own sources (Bluetooth, FM, ...).
 
-To play several Fusion units together (e.g. an RA770 and an SRX400), put their AirPlay players in an
-**MA sync group**. That avoids Fusion PartyBus and its audible delay. Keep the units *un-grouped*
-in PartyBus.
+**Every zone is a player.** A Fusion unit plays one source in all its zones and can only set each
+zone's volume, so the provider follows Music Assistant's pattern for multi-zone devices:
+
+- **Zone 1** (the main zone) is the stereo's existing AirPlay player: the provider attaches a
+  *control* protocol to it, matched by the unit's serial number and MAC address. It also controls
+  what applies to the whole unit: power, Fusion source, transport and now-playing for the stereo's
+  own sources (Bluetooth, FM, ...).
+- **Zones 2–4** are players of their own, named as the stereo names them, each with its own volume.
+- The main zone **leads a group of the other zones**. A zone is in the group while its volume is
+  above 0: taking it out (or muting it) remembers its level and sets it to 0, putting it back
+  restores the level. Fusion has no per-zone mute or power, so this is what "off" means for a zone.
+- **Other speakers join the same group over AirPlay**, for example a second Fusion unit such as an
+  SRX400 at the helm, in sync with the zones. Keep the units *un-grouped* in Fusion PartyBus.
+- **Volume responds at once.** A slider shows the new level immediately while the command goes to
+  the stereo; once the stereo reports, the player shows its real level (which differs only if the
+  command failed or the stereo settled elsewhere).
+
+A zone player can not be played to on its own (it has no audio path of its own): play on the
+stereo and choose the zones by grouping them.
 
 Setup asks for the gateway address and checks that a Fusion unit is reachable. Use
 *Reconfigure* on the provider to change it later.
@@ -46,9 +58,14 @@ Setup asks for the gateway address and checks that a Fusion unit is reachable. U
 In the gateway's web UI, enable a spare **Server**: **TCP**, **NMEA 2000 (RAW)**,
 **Bidirectional**, on a free port (e.g. `1458`).
 
-**Give fusion-ra a server of its own.** The gateway silently drops transmitted frames when
-several clients share one TCP server. fusion-ra resends unconfirmed frames, but a dedicated
-server is far more reliable.
+**Give fusion-ra a server of its own, and keep it the only client.** When several clients share
+one TCP server, a YDWG-02 loses frames: the stereo's status messages span several CAN frames, and
+losing one loses the message (volumes, product info), so the state goes stale. A second program that
+also talks to the stereo (a second Music Assistant, a test setup) gets a server and port of its own.
+
+fusion-ra sends each frame once and confirms a command by the state the stereo reports, resending
+only commands that are safe to repeat. It does not rely on the gateway's echo of transmitted
+frames, which a busy YDWG-02 often leaves out even for frames it did send.
 
 ## Library usage
 

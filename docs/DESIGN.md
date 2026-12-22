@@ -21,7 +21,8 @@ fusion_ra.protocol   N2K framing + Fusion message codec (pure, no I/O)
 fusion_ra.transport  MessageTransport  <- N2kMessageTransport(FrameTransport: YD RAW TCP, ...)
                                        <- (future) FusionIpTransport   (Fusion-Link/PartyBus over IP)
 fusion_ra.device     FusionUnit: state model + capability flags + async commands
-music_assistant provider "fusion" (CONTROL role, attaches to the unit's AirPlay player by MAC)
+music_assistant provider "fusion": zone 1 = CONTROL protocol on the unit's AirPlay player (by MAC),
+                     zones 2..4 = NATIVE zone players (IdentifierType.ZONE)
 ```
 
 ## Capability-driven units (prepared for SRX400 power)
@@ -39,6 +40,25 @@ Units are discovered from N2K (PGN 126996 product info, manufacturer 419; the 0x
 the unit's IP) and from mDNS (`_suegrouping._tcp` / `_airplay._tcp` with manufacturer=Fusion
 Entertainment, model=MS-*). Joining the two gives N2K address <-> IP <-> MAC.
 
+## Zones as players
+Music Assistant 2.11 models a multi-zone chassis as one player per zone (`IdentifierType.ZONE`,
+`MAIN_ZONE` for the zone where the chassis's AirPlay/DLNA receivers play), the same pattern as its
+Yamaha MusicCast and AmpliPi providers. A Fusion unit has one source for all zones and only per-zone
+volume (canboat: mute and power are unit-wide), so:
+
+- zone 1 = the CONTROL protocol on the AirPlay player, `ZONE=main`, with SET_MEMBERS;
+- zones 2..4 = NATIVE protocols, `ZONE=2..4`, volume only, no PLAY_MEDIA;
+- group membership = level above 0. Leave/mute remembers the level and sets 0; join/unmute restores.
+  The group state is read from the levels the unit reports, so it is right after a restart and
+  after a change made on the stereo itself;
+- a non-Fusion speaker joins the main zone's group over AirPlay (MA groups members without the
+  group's audio protocol natively, and the others on it);
+- volume is optimistic: the player shows the requested level at once, the command runs in the
+  background, and the unit's report decides the final value.
+
+Zone players stay unavailable until the unit has reported its volumes (`UnitState.volumes_known`):
+before that every zone reads 0, which would show it out of its group and act on that.
+
 ## Polling
-Passive listening. Send Request Status (126720 id 1) only on connect, on power-on, and when state
-looks stale. Never every 10 s (that causes the playback hiccup in signalk-fusion-stereo).
+Passive listening. Send Request Status (126720 id 1) only on connect, on power-on, when state
+looks stale, and every 30 s while the volumes are still unknown. Never every 10 s (that causes the playback hiccup in signalk-fusion-stereo).

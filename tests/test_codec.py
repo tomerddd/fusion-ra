@@ -102,3 +102,33 @@ def test_ra770_dump_reports_four_zones():
     for m in json.loads((FIX / "bus_scan_on.json").read_text()):
         unit.handle_message(N2kMessage(m["pgn"], m["src"], m["dst"], 7, bytes.fromhex(m["hex"])))
     assert [z.index for z in unit.zones] == [0, 1, 2, 3]
+
+
+def test_zones_from_capabilities_alone():
+    """A unit that reports its capabilities but never its "Zone N Enabled" settings."""
+    unit = FusionUnit(_NullTransport(), address=10)
+    unit.state.zone_capabilities = [65007, 48639, 47087, 47103]  # MS-RA770, firmware 6.90
+    assert [z.index for z in unit.zones] == [0, 1, 2, 3]
+    unit.state.settings[5] = 0  # the installer switched zone 4 off
+    assert [z.index for z in unit.zones] == [0, 1, 2]
+
+
+def test_source_kind_by_name_for_streamed_sources():
+    """MS-RA770 firmware 6.90 reports AirPlay as type 17 and UPnP as 18 (canboat: 15 and 16)."""
+    from fusion_ra.device import Source
+
+    assert Source(11, "AirPlay", 17).kind == fp.SourceType.AIRPLAY
+    assert Source(12, "UPnP", 18).kind == fp.SourceType.UPNP
+    assert Source(11, "AirPlay", 15).kind == fp.SourceType.AIRPLAY
+    assert Source(8, "BT", 10).kind == fp.SourceType.BLUETOOTH
+    assert Source(3, "Aux1", 2).kind == fp.SourceType.AUX
+    assert Source(20, "Mystery", 99).kind == fp.SourceType.UNKNOWN
+
+
+def test_volumes_known_only_after_a_volume_report():
+    """Zone volumes default to 0; they are only the unit's once it has reported them."""
+    unit = FusionUnit(_NullTransport(), address=10)
+    assert unit.state.volumes_known is False
+    for m in json.loads((FIX / "bus_scan_on.json").read_text()):
+        unit.handle_message(N2kMessage(m["pgn"], m["src"], m["dst"], 7, bytes.fromhex(m["hex"])))
+    assert unit.state.volumes_known is True

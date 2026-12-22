@@ -114,13 +114,14 @@ class FusionNetwork:
         unit.handle_message(msg)
 
     async def _identify(self, address: int) -> None:
-        """Ask for product info (model/serial); units may ignore the first request while
-        they check who is asking, so retry a few times before announcing without it."""
+        """Ask for product info (model/serial); units may ignore requests while they check who
+        is asking, and a gateway shared with other clients drops frames, so keep asking for
+        about 30 s before announcing without it."""
         try:
             await self.units[address].request_status()
         except ConnectionError:
             pass
-        for _ in range(4):
+        for _ in range(12):
             if address in self.product_info:
                 break
             try:
@@ -132,6 +133,10 @@ class FusionNetwork:
                     break
                 await asyncio.sleep(0.1)
         self._announce(address)
+
+    async def request_product_info(self, address: int) -> None:
+        """Ask the unit at ``address`` for its product info (model, serial number) again."""
+        await self.transport.send(PGN_ISO_REQUEST, iso_request(PGN_PRODUCT_INFO), address, 6)
 
     def _announce(self, address: int) -> None:
         if address in self._announced or address not in self.units:

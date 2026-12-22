@@ -1,0 +1,38 @@
+# Changelog
+
+## 0.2.0
+
+### Music Assistant provider
+- **Every zone is a player.** Zone 1 stays the stereo's AirPlay player; zones 2–4 are players of
+  their own, named as the stereo names them, each with its own volume. The main zone leads a native
+  group of the other zones, and other speakers (another Fusion unit at the helm, for example) join
+  that group over AirPlay. A zone is in the group while its volume is above 0; taking it out or
+  muting it remembers its level and sets it to 0, putting it back restores it.
+- **Changed:** the main player's volume and mute are zone 1's own, no longer a master level over all
+  zones and no longer the unit-wide mute. Music Assistant's group volume moves all zones together.
+  The per-zone volume options of the main player are replaced by the zone players.
+- **Volume responds at once:** a slider shows the new level immediately and settles on the level the
+  stereo reports.
+- **Fixed:** AirPlay grouping was refused while the stereo played its AirPlay input, because
+  firmware 6.90 of the MS-RA770 reports AirPlay as source type 17 (see below).
+- **Fixed:** zones read as 0, silent and out of the group, until the stereo had reported its
+  volumes. Zone players are now unavailable until the real levels are known, and the provider keeps
+  asking for them.
+- Player ids stay the same from one start to the next: the provider keeps asking for the unit's
+  serial number for up to 3 minutes before it falls back to an id from its bus address.
+- Commands the stereo confirms late are logged instead of failing.
+
+### Library
+- `Source.kind`: what a source is, by name for AirPlay and UPnP, which firmware 6.90 of the
+  MS-RA770 reports as types 17 and 18 (canboat lists 15 and 16). `Source.type` keeps the raw code.
+- `FusionUnit.zones` counts a zone the capability report lists unless its "Zone N Enabled" setting
+  switches it off; a unit can take many minutes to send those settings, or never send them.
+- `UnitState.volumes_known`: whether the zone volumes are the unit's or still the defaults.
+- `YDRawTcpTransport` no longer waits for the gateway's echo by default (`confirm_tx=False`): a busy
+  YDWG-02 leaves out echoes of frames it did send, and resending on a missing echo could repeat a
+  command. Commands are confirmed by the state the unit reports.
+- Commands wait 2.5 s per attempt for the unit's confirmation (was 1.5 s); product info is asked for
+  for about 30 s (was 10 s); `FusionNetwork.request_product_info()` asks again.
+
+## 0.1.3
+- First release published from GitHub Actions via PyPI Trusted Publishing. No code changes.

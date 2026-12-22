@@ -70,7 +70,7 @@ def test_line_format_roundtrip():
 @pytest.mark.asyncio
 async def test_confirmed_send_and_resend_after_drop():
     gw = FakeGateway(drop_first=1)
-    t = YDRawTcpTransport("127.0.0.1", await gw.start(), tx_timeout=0.1)
+    t = YDRawTcpTransport("127.0.0.1", await gw.start(), confirm_tx=True, tx_timeout=0.1)
     await t.start()
     await _connected(t)
     await t.send_frame(0x0DEF0A00, bytes(8))
@@ -82,7 +82,8 @@ async def test_confirmed_send_and_resend_after_drop():
 @pytest.mark.asyncio
 async def test_unconfirmed_send_raises_once_echo_is_known():
     gw = FakeGateway()
-    t = YDRawTcpTransport("127.0.0.1", await gw.start(), tx_timeout=0.05, tx_attempts=2)
+    t = YDRawTcpTransport("127.0.0.1", await gw.start(), confirm_tx=True, tx_timeout=0.05,
+                          tx_attempts=2)
     await t.start()
     await _connected(t)
     await t.send_frame(0x0DEF0A00, bytes(8))  # echoed: gateway is known to echo
@@ -96,12 +97,33 @@ async def test_unconfirmed_send_raises_once_echo_is_known():
 @pytest.mark.asyncio
 async def test_gateway_without_echo_falls_back_to_unconfirmed():
     gw = FakeGateway(echo=False)
-    t = YDRawTcpTransport("127.0.0.1", await gw.start(), tx_timeout=0.02, tx_attempts=1)
+    t = YDRawTcpTransport("127.0.0.1", await gw.start(), confirm_tx=True, tx_timeout=0.02,
+                          tx_attempts=1)
     await t.start()
     await _connected(t)
     for _ in range(3):
         await t.send_frame(0x0DEF0A00, bytes(8))  # no exception: echo was never seen
     assert t.confirm_tx is False
+    await t.stop()
+    await gw.stop()
+
+
+@pytest.mark.asyncio
+async def test_default_sends_once_without_waiting_for_the_echo():
+    """A gateway that echoes only some frames must not turn into errors or repeated commands."""
+    gw = FakeGateway(echo=False)
+    t = YDRawTcpTransport("127.0.0.1", await gw.start())
+    await t.start()
+    await _connected(t)
+    t0 = asyncio.get_running_loop().time()
+    for _ in range(3):
+        await t.send_frame(0x0DEF0A00, bytes(8))
+    assert asyncio.get_running_loop().time() - t0 < 0.3  # no echo wait
+    for _ in range(50):
+        if len(gw.received) == 3:
+            break
+        await asyncio.sleep(0.01)
+    assert len(gw.received) == 3  # each frame once, no resend
     await t.stop()
     await gw.stop()
 

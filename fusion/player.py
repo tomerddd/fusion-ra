@@ -1,32 +1,24 @@
-"""Fusion CONTROL protocol: one per Fusion unit, attached to the unit's AirPlay player."""
+"""The main zone of a Fusion unit: a CONTROL protocol attached to the unit's AirPlay player."""
 
 from __future__ import annotations
 
 import time
 from typing import TYPE_CHECKING
 
-from music_assistant.helpers.util import is_valid_mac_address
-from music_assistant.models.player_protocol import PlayerProtocol
-from music_assistant_models.enums import IdentifierType, MediaType, PlaybackState, PlayerFeature, ProtocolRole
-from music_assistant_models.errors import PlayerCommandFailed, PlayerUnavailableError
-from music_assistant_models.player import (
-    DeviceInfo,
-    PlayerMedia,
-    PlayerOption,
-    PlayerOptionType,
-    PlayerOptionValueType,
-    PlayerSource,
-)
+from music_assistant.constants import MAIN_ZONE
+from music_assistant_models.enums import MediaType, PlaybackState, PlayerFeature, ProtocolRole
+from music_assistant_models.player import PlayerMedia, PlayerSource
 
-from fusion_ra.errors import CommandNotConfirmed, FusionConnectionError
+from fusion_ra.errors import FusionConnectionError
 from fusion_ra.protocol.fusion import PlayStatus, SourceType
 
-from .constants import FUSION_MAX_VOLUME, REFRESH_AFTER, STALE_AFTER
+from .constants import REFRESH_AFTER
+from .zone import ZoneControl, device_info, zone_protocol_id
 
 if TYPE_CHECKING:
     from music_assistant.models.player import Player
 
-    from fusion_ra.device import FusionUnit
+    from fusion_ra.device import FusionUnit, Source
     from fusion_ra.protocol.n2k import ProductInfo
 
     from .provider import FusionProvider
@@ -38,18 +30,10 @@ MEDIA_TYPES = {SourceType.BLUETOOTH, SourceType.USB, SourceType.IPOD, SourceType
                SourceType.ANDROID, SourceType.PANDORA, SourceType.AIRPLAY, SourceType.UPNP}
 TUNER_TYPES = {SourceType.AM, SourceType.FM, SourceType.DAB, SourceType.SIRIUS, SourceType.VHF}
 INPUT_TYPES = {SourceType.AUX, SourceType.ARC}
-ZONE_OPTION = "zone{}_volume"
 
 
-def _src_type(t: int) -> SourceType:
-    try:
-        return SourceType(t)
-    except ValueError:
-        return SourceType.UNKNOWN
-
-
-class FusionPlayer(PlayerProtocol):
-    """Control protocol for a Fusion stereo."""
+class FusionPlayer(ZoneControl):
+    """Zone 1 of a Fusion unit, and control of the unit: power, source and transport."""
 
     _attr_role = ProtocolRole.CONTROL
 
@@ -57,25 +41,18 @@ class FusionPlayer(PlayerProtocol):
                  info: ProductInfo | None, mac: str | None, ip: str | None) -> None:
         super().__init__(provider, protocol_id)
         self.unit = unit
+        self.zone = 0
         self._attr_name = unit.state.name or (info.model if info else "Fusion stereo")
-        self._attr_device_info = DeviceInfo(
-            model=info.model if info else "Fusion stereo",
-            manufacturer="Fusion Entertainment",
-            software_version=info.software if info else None,
-        )
-        if mac and is_valid_mac_address(mac):
-            self._attr_device_info.add_identifier(IdentifierType.MAC_ADDRESS, mac)
-        if ip:
-            self._attr_device_info.add_identifier(IdentifierType.IP_ADDRESS, ip)
-        if info and info.serial:
-            self._attr_device_info.add_identifier(IdentifierType.SERIAL_NUMBER, info.serial)
+        # The main zone: where the unit's AirPlay receiver (which reports no zone) plays.
+        self._attr_device_info = device_info(info, mac, ip, MAIN_ZONE)
         self._attr_supported_features = {
             PlayerFeature.POWER, PlayerFeature.VOLUME_SET, PlayerFeature.VOLUME_MUTE,
             PlayerFeature.PAUSE, PlayerFeature.NEXT_PREVIOUS, PlayerFeature.SELECT_SOURCE,
-            PlayerFeature.OPTIONS,
+            PlayerFeature.SET_MEMBERS,
         }
         self._attr_needs_poll = True
         self._attr_poll_interval = 10
+        self._last_status_ask = 0.0
         self._unsub = None
         self._sync_from_unit()
 
@@ -103,7 +80,13 @@ class FusionPlayer(PlayerProtocol):
     async def poll(self) -> None:
         """Re-derive availability; ask a quiet unit for its status before it goes stale."""
         age = time.monotonic() - (self.unit.state.last_seen or 0)
-        if REFRESH_AFTER < age and self.provider.network and self.provider.network.connected:
+        # Ask again until the unit has reported its volumes (its answer to a status request is
+        # many frames, and one lost frame loses the message): the zones wait for them.
+        # Spaced 30 s apart: frequent status requests make playback hiccup (see docs/DESIGN.md).
+        now = time.monotonic()
+        unknown = not self.unit.state.volumes_known and now - self._last_status_ask > 30
+        if (unknown or REFRESH_AFTER < age) and self.provider.network and self.provider.network.connected:
+            self._last_status_ask = now
             try:
                 await self.unit.request_status()
             except FusionConnectionError:
@@ -119,37 +102,25 @@ class FusionPlayer(PlayerProtocol):
         self._on_unit_update()
 
     # ------------------------------------------------------------------ state mapping
-    def _enabled_zones(self) -> list[int]:
-        return [z.index for z in self.unit.zones]
+    def _zone_ids(self) -> list[tuple[int, str]]:
+        """The unit's other zones and their protocol ids."""
+        return [(z.index, zone_protocol_id(self.protocol_id, z.index)) for z in self.unit.zones[1:]]
 
     def _sync_from_unit(self) -> None:
+        self._sync_zone()
         s = self.unit.state
-        net = self.provider.network
-        fresh = s.last_seen and (time.monotonic() - s.last_seen) < STALE_AFTER
-        self._attr_available = bool(net and net.connected and fresh)
         if s.name:
             self._attr_name = s.name
-        self._attr_powered = s.power
-        self._attr_volume_muted = s.muted
-        zones = self._enabled_zones()
-        loudest = max((s.zones[z].volume for z in zones), default=0)
-        self._attr_volume_level = round(loudest * 100 / FUSION_MAX_VOLUME)
+        others = self._zone_ids()
+        self._attr_can_group_with = {zid for _, zid in others}
+        members = [zid for z, zid in others if s.zones[z].volume > 0]
+        self._attr_group_members = [self.protocol_id, *members] if members else []
 
         self._attr_source_list = [self._make_source(src) for _, src in sorted(s.sources.items())]
-        self._attr_options = [
-            PlayerOption(
-                key=ZONE_OPTION.format(z + 1),
-                name=f"{s.zones[z].name or f'Zone {z + 1}'} volume",
-                type=PlayerOptionType.INTEGER,
-                value=s.zones[z].volume,
-                min_value=0, max_value=FUSION_MAX_VOLUME, step=1,
-            )
-            for z in zones
-        ]
 
         cur = s.current_source
-        ctype = _src_type(cur.type) if cur else SourceType.UNKNOWN
-        if not s.power or cur is None or ctype in STREAMED_TYPES:
+        kind = cur.kind if cur else SourceType.UNKNOWN
+        if not s.power or cur is None or kind in STREAMED_TYPES:
             # Off, unknown, or playing what MA streams: leave playback to the audio protocol.
             self._attr_active_source = None
             self._attr_playback_state = PlaybackState.IDLE
@@ -158,7 +129,7 @@ class FusionPlayer(PlayerProtocol):
             return
         self._attr_active_source = str(cur.id)
         t = s.track
-        if ctype in MEDIA_TYPES:
+        if kind in MEDIA_TYPES:
             self._attr_playback_state = {
                 PlayStatus.PLAYING: PlaybackState.PLAYING,
                 PlayStatus.PAUSED: PlaybackState.PAUSED,
@@ -182,54 +153,40 @@ class FusionPlayer(PlayerProtocol):
             # Tuner and line inputs play whenever the unit is on.
             self._attr_playback_state = PlaybackState.PLAYING
             title = cur.name
-            if ctype in TUNER_TYPES and s.tuner_frequency_hz:
+            if kind in TUNER_TYPES and s.tuner_frequency_hz:
                 f = s.tuner_frequency_hz
-                title = f"{cur.name} {f / 1e6:.1f} MHz" if ctype == SourceType.FM else f"{cur.name} {f // 1000} kHz"
+                title = f"{cur.name} {f / 1e6:.1f} MHz" if kind == SourceType.FM else f"{cur.name} {f // 1000} kHz"
             self._attr_current_media = PlayerMedia(
                 uri=f"fusion://{self.protocol_id}/{cur.id}", media_type=MediaType.RADIO
-                if ctype in TUNER_TYPES else MediaType.UNKNOWN,
-                title=title, artist=s.tuner_text or None if ctype in TUNER_TYPES else None,
+                if kind in TUNER_TYPES else MediaType.UNKNOWN,
+                title=title, artist=s.tuner_text or None if kind in TUNER_TYPES else None,
                 source_id=str(cur.id),
             )
             self._attr_elapsed_time = None
 
-    def _make_source(self, src) -> PlayerSource:
-        t = _src_type(src.type)
-        media = t in MEDIA_TYPES
+    def _make_source(self, src: Source) -> PlayerSource:
+        media = src.kind in MEDIA_TYPES
         return PlayerSource(
-            id=str(src.id), name=src.name, passive=False, is_input=t in INPUT_TYPES,
+            id=str(src.id), name=src.name, passive=False, is_input=src.kind in INPUT_TYPES,
             can_play_pause=media, can_next_previous=media, can_seek=False,
         )
 
     # ------------------------------------------------------------------ commands
-    async def _run(self, coro) -> None:
-        """Run a unit command, mapping library errors to MA errors."""
-        try:
-            await coro
-        except FusionConnectionError as err:
-            raise PlayerUnavailableError(f"{self.display_name}: gateway link down ({err})") from err
-        except CommandNotConfirmed as err:
-            raise PlayerCommandFailed(f"{self.display_name} did not confirm the command") from err
-
     async def power(self, powered: bool) -> None:
+        """Power the whole unit (Fusion has no per-zone power)."""
         self.logger.debug("cmd power %s", powered)
         await self._run(self.unit.set_power(powered))
 
-    async def volume_set(self, volume_level: int) -> None:
-        """Set the loudest enabled zone to the level, scaling the others to keep their balance."""
-        self.logger.debug("cmd volume_set %s", volume_level)
-        s = self.unit.state
-        zones = self._enabled_zones()
-        target = round(volume_level * FUSION_MAX_VOLUME / 100)
-        loudest = max((s.zones[z].volume for z in zones), default=0)
-        new = [z.volume for z in s.zones]
-        for z in zones:
-            new[z] = target if loudest == 0 else round(s.zones[z].volume * target / loudest)
-        await self._run(self.unit.set_all_volumes(new))
-
-    async def volume_mute(self, muted: bool) -> None:
-        self.logger.debug("cmd volume_mute %s", muted)
-        await self._run(self.unit.set_mute(muted))
+    async def set_members(self, player_ids_to_add: list[str] | None = None,
+                          player_ids_to_remove: list[str] | None = None) -> None:
+        """A zone joins by getting its level back, and leaves by going to 0."""
+        self.logger.debug("cmd set_members +%s -%s", player_ids_to_add, player_ids_to_remove)
+        for pid in player_ids_to_remove or []:
+            if isinstance(zone := self.provider.get_protocol(pid), ZoneControl):
+                await zone.leave()
+        for pid in player_ids_to_add or []:
+            if isinstance(zone := self.provider.get_protocol(pid), ZoneControl):
+                await zone.join()
 
     async def play(self) -> None:
         self.logger.debug("cmd play")
@@ -237,7 +194,7 @@ class FusionPlayer(PlayerProtocol):
 
     def _current_is_media(self) -> bool:
         cur = self.unit.state.current_source
-        return cur is not None and _src_type(cur.type) in MEDIA_TYPES
+        return cur is not None and cur.kind in MEDIA_TYPES
 
     async def pause(self) -> None:
         self.logger.debug("cmd pause")
@@ -261,10 +218,3 @@ class FusionPlayer(PlayerProtocol):
     async def select_source(self, source: str) -> None:
         self.logger.debug("cmd select_source %s", source)
         await self._run(self.unit.select_source(int(source)))
-
-    async def set_option(self, option_key: str, option_value: PlayerOptionValueType) -> None:
-        self.logger.debug("cmd set_option %s=%s", option_key, option_value)
-        for z in range(4):
-            if option_key == ZONE_OPTION.format(z + 1):
-                await self._run(self.unit.set_zone_volume(z, int(option_value)))
-                return

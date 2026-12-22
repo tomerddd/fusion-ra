@@ -33,7 +33,7 @@ def format_line(can_id: int, data: bytes) -> bytes:
 
 class YDRawTcpTransport(FrameTransport):
     def __init__(self, host: str, port: int = 1458, reconnect_delay: float = 5.0,
-                 confirm_tx: bool = True, tx_timeout: float = 0.6, tx_attempts: int = 4,
+                 confirm_tx: bool = False, tx_timeout: float = 0.6, tx_attempts: int = 4,
                  idle_timeout: float = 90.0) -> None:
         super().__init__()
         self.host, self.port = host, port
@@ -42,9 +42,13 @@ class YDRawTcpTransport(FrameTransport):
         self._task: asyncio.Task | None = None
         self._lock = asyncio.Lock()
         self.ignore_echo = True
-        # The gateway echoes ("T") every frame it actually put on the bus, with the source
-        # address rewritten to its own. It silently drops some frames (notably when several
-        # clients share one server), so wait for the echo and resend if it does not come.
+        # The gateway can echo ("T") frames it put on the bus, with the source address rewritten
+        # to its own. A YDWG-02 shared by two clients echoed only 3 of 10 frames while the stereo
+        # answered nearly all of them, so a missing echo does not mean a lost frame, and resending
+        # on it can repeat a command (two "next track"s). By default frames are sent once and
+        # FusionUnit confirms commands by the state the unit reports, resending only those that
+        # are safe to repeat. confirm_tx=True waits for the echo and resends, for gateways
+        # whose echo is reliable.
         self.confirm_tx = confirm_tx
         self._tx_timeout = tx_timeout
         self._tx_attempts = tx_attempts

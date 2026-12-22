@@ -3,7 +3,7 @@ import asyncio
 import sys
 
 from fusion_ra.device import FusionUnit
-from fusion_ra.protocol.fusion import PlayStatus, SourceType
+from fusion_ra.protocol.fusion import PlayStatus
 from fusion_ra.transport.n2k_bridge import N2kMessageTransport
 from fusion_ra.transport.ydraw import YDRawTcpTransport
 
@@ -22,7 +22,7 @@ async def main(host, port=1458, addr=10, secs=6.0):
     s = unit.state
     print(f"{s.name!r} ip={s.ip} power={s.power} muted={s.muted} sources={len(s.sources)}/{s.source_count}")
     cur = s.current_source
-    print("current source:", cur and f"{cur.id} {cur.name} ({SourceType(cur.type).name})")
+    print("current source:", cur and f"{cur.id} {cur.name} ({cur.kind.name}, type {cur.type})")
     print("sources:", {k: v.name for k, v in sorted(s.sources.items())})
     for z in s.zones: print(f"  zone{z.index+1} {z.name:8} vol={z.volume:2} eq={z.bass}/{z.mid}/{z.treble} bal={z.balance}")
     tr = s.track

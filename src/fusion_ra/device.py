@@ -35,12 +35,28 @@ class Capability(Flag):
                 | cls.NOW_PLAYING | cls.TONE | cls.TUNER)
 
 
+# Some firmware reports the streamed sources with other type codes than canboat lists (the
+# MS-RA770 on 6.90 sends AirPlay as 17 and UPnP as 18, canboat has 15 and 16); their names are
+# the reliable tell.
+_KIND_BY_NAME = {"airplay": fp.SourceType.AIRPLAY, "upnp": fp.SourceType.UPNP}
+
+
 @dataclass
 class Source:
     id: int
     name: str
-    type: int
+    type: int  # the raw type code the unit reports
     flags: int = 0
+
+    @property
+    def kind(self) -> fp.SourceType:
+        """What the source is: AirPlay and UPnP by their name, the others by their type code."""
+        if by_name := _KIND_BY_NAME.get(self.name.strip().lower()):
+            return by_name
+        try:
+            return fp.SourceType(self.type)
+        except ValueError:
+            return fp.SourceType.UNKNOWN
 
 
 @dataclass
@@ -81,6 +97,7 @@ class UnitState:
     tuner_text: str = ""
     settings: dict[int, int] = field(default_factory=dict)
     zone_capabilities: list[int] | None = None  # per-zone capability bits, if reported
+    volumes_known: bool = False  # the zone volumes are the unit's, not the defaults (0)
     last_seen: float = 0.0
 
     @property
@@ -201,6 +218,7 @@ class FusionUnit:
             case fp.Status.VOLUME:
                 for z, v in zip(s.zones, f["zones"], strict=False):
                     z.volume = v
+                s.volumes_known = True
             case fp.Status.ZONE_NAME if f["zone"] < len(s.zones):
                 s.zones[f["zone"]].name = f["name"]
             case fp.Status.TONE if f["zone"] < len(s.zones):
@@ -243,16 +261,19 @@ class FusionUnit:
     def zones(self) -> list[Zone]:
         """The zones this unit actually has and has enabled (0-based ``Zone.index``).
 
-        Uses the unit's capability report when it sent one (a zone without capabilities does
-        not exist on this model), else the "Zone N Enabled" settings. A zone whose state is
-        unknown is left out, so smaller models never show phantom zones.
+        Uses the unit's capability report when it sent one: a zone with capabilities exists,
+        unless its "Zone N Enabled" setting says it is switched off (a unit can take many
+        minutes to send its settings, or not send them). Without a capability report, a zone
+        counts only once its setting enables it, so smaller models never show phantom zones.
         """
         s = self.state
         out = [s.zones[0]]
         for z in (1, 2, 3):
-            if s.zone_capabilities is not None and not s.zone_capabilities[z]:
-                continue
-            if s.settings.get(self._ZONE_ENABLED_SETTING[z], 0):
+            enabled = s.settings.get(self._ZONE_ENABLED_SETTING[z])
+            if s.zone_capabilities is not None:
+                if s.zone_capabilities[z] and enabled != 0:
+                    out.append(s.zones[z])
+            elif enabled:
                 out.append(s.zones[z])
         return out
 
@@ -260,7 +281,7 @@ class FusionUnit:
     # The stereo confirms most commands with a status message. Over a lossy link (gateways
     # drop frames) a command can vanish, so wait for the confirming state and resend once
     # or twice. Commands without an observable result are sent once.
-    confirm_timeout = 1.5
+    confirm_timeout = 2.5
     confirm_attempts = 3
 
     async def _send(self, payload: bytes) -> None:
