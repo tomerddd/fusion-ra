@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Music Assistant provider
+- **Auto power off:** the stereo is switched off after it has been on for a while without playing
+  anything (15 minutes by default; "Auto power off (minutes)" in the main player's settings, 0
+  keeps it on). Playing means Music Assistant streaming to it, or the stereo reporting its media
+  source as playing; radio and line inputs count as playing whenever the stereo is on.
+
 ## 0.2.1
 
 ### Music Assistant provider

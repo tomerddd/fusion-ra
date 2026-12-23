@@ -6,13 +6,20 @@ import time
 from typing import TYPE_CHECKING
 
 from music_assistant.constants import MAIN_ZONE
-from music_assistant_models.enums import MediaType, PlaybackState, PlayerFeature, ProtocolRole
+from music_assistant_models.config_entries import ConfigEntry
+from music_assistant_models.enums import (
+    ConfigEntryType,
+    MediaType,
+    PlaybackState,
+    PlayerFeature,
+    ProtocolRole,
+)
 from music_assistant_models.player import PlayerMedia, PlayerSource
 
-from fusion_ra.errors import FusionConnectionError
+from fusion_ra.errors import CommandNotConfirmed, FusionConnectionError
 from fusion_ra.protocol.fusion import PlayStatus, SourceType
 
-from .constants import REFRESH_AFTER
+from .constants import CONF_AUTO_OFF, DEFAULT_AUTO_OFF, REFRESH_AFTER
 from .zone import ZoneControl, device_info, zone_protocol_id
 
 if TYPE_CHECKING:
@@ -53,6 +60,7 @@ class FusionPlayer(ZoneControl):
         self._attr_needs_poll = True
         self._attr_poll_interval = 10
         self._last_status_ask = 0.0
+        self._idle_since: float | None = None
         self._unsub = None
         self._sync_from_unit()
 
@@ -61,6 +69,21 @@ class FusionPlayer(ZoneControl):
     def default_output_protocol_domain(self) -> str | None:
         """Play MA audio through the stereo's AirPlay receiver."""
         return "airplay"
+
+    async def get_config_entries(self) -> list[ConfigEntry]:
+        """The auto power off setting."""
+        return [
+            ConfigEntry(
+                key=CONF_AUTO_OFF,
+                type=ConfigEntryType.INTEGER,
+                label="Auto power off (minutes)",
+                description="Switch the stereo off (all its zones) after it has been on this many "
+                "minutes without playing anything. Radio and line inputs count as playing. "
+                "0 keeps it on.",
+                default_value=DEFAULT_AUTO_OFF,
+                range=(0, 720),
+            ),
+        ]
 
     async def on_attach(self, player: Player) -> None:
         """Start following the unit's state."""
@@ -92,6 +115,42 @@ class FusionPlayer(ZoneControl):
             except FusionConnectionError:
                 pass
         self._on_unit_update()
+        await self._auto_power_off(now)
+
+    # ------------------------------------------------------------------ auto power off
+    def _is_idle(self) -> bool:
+        """Whether the unit is on and playing nothing. Unknown counts as playing."""
+        s = self.unit.state
+        cur = s.current_source
+        if not s.power or cur is None or not self._attr_available:
+            return False
+        t = s.track
+        own_playing = t.source_id == cur.id and t.play_status == PlayStatus.PLAYING
+        kind = cur.kind
+        if kind in STREAMED_TYPES:
+            # MA's stream, or one from elsewhere (a phone over AirPlay) that the unit reports.
+            ma_playing = self.player is not None and self.player.playback_state == PlaybackState.PLAYING
+            return not (own_playing or ma_playing)
+        if kind in MEDIA_TYPES:
+            return not own_playing
+        return False  # tuner and line inputs play whenever the unit is on
+
+    async def _auto_power_off(self, now: float) -> None:
+        minutes = int(self.get_config_value(CONF_AUTO_OFF, DEFAULT_AUTO_OFF) or 0)
+        if not minutes or not self._is_idle():
+            self._idle_since = None
+            return
+        if self._idle_since is None:
+            self._idle_since = now
+            return
+        if now - self._idle_since < minutes * 60:
+            return
+        self._idle_since = None
+        self.logger.info("%s played nothing for %s minutes: switching it off", self.display_name, minutes)
+        try:
+            await self.unit.set_power(False)
+        except (FusionConnectionError, CommandNotConfirmed) as err:
+            self.logger.warning("Auto power off of %s failed: %s", self.display_name, err)
 
     def _on_unit_update(self) -> None:
         self._sync_from_unit()

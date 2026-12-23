@@ -46,6 +46,9 @@ zone's volume, so the provider follows Music Assistant's pattern for multi-zone 
 - **Volume responds at once.** A slider shows the new level immediately while the command goes to
   the stereo; once the stereo reports, the player shows its real level (which differs only if the
   command failed or the stereo settled elsewhere).
+- **Auto power off.** The stereo switches off (all its zones) after it has been on for a while
+  without playing anything: 15 minutes by default, set in the main player's settings, 0 to keep it
+  on. Radio and line inputs count as playing whenever the stereo is on.
 
 A zone player can not be played to on its own (it has no audio path of its own): play on the
 stereo and choose the zones by grouping them.
