@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.2
 
 ### Music Assistant provider
 - **Auto power off:** the stereo is switched off after it has been on for a while without playing

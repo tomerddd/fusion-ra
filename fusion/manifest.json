@@ -7,7 +7,7 @@
     "@tomerddd"
   ],
   "requirements": [
-    "fusion-ra==0.2.1"
+    "fusion-ra==0.2.2"
   ],
   "documentation": "https://github.com/tomerddd/fusion-ra#music-assistant-provider",
   "mdns_discovery": [
