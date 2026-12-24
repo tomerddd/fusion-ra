@@ -41,6 +41,9 @@ zone's volume, so the provider follows Music Assistant's pattern for multi-zone 
 - The main zone **leads a group of the other zones**. A zone is in the group while its volume is
   above 0: taking it out (or muting it) remembers its level and sets it to 0, putting it back
   restores the level. Fusion has no per-zone mute or power, so this is what "off" means for a zone.
+- **Power.** The main zone's power is the stereo's. Switching another zone off sets it to 0;
+  switching it on restores its level, and switches the stereo on if needed, which also brings back
+  the other zones that have a level. With the stereo off every zone is off and keeps its level.
 - **Other speakers join the same group over AirPlay**, for example a second Fusion unit such as an
   SRX400 at the helm, in sync with the zones. Keep the units *un-grouped* in Fusion PartyBus.
 - **Volume responds at once.** A slider shows the new level immediately while the command goes to

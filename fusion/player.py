@@ -19,7 +19,7 @@ from music_assistant_models.player import PlayerMedia, PlayerSource
 from fusion_ra.errors import CommandNotConfirmed, FusionConnectionError
 from fusion_ra.protocol.fusion import PlayStatus, SourceType
 
-from .constants import CONF_AUTO_OFF, DEFAULT_AUTO_OFF, REFRESH_AFTER
+from .constants import CONF_AUTO_OFF, DEFAULT_AUTO_OFF, POWER_OFF_WINDOW, REFRESH_AFTER
 from .zone import ZoneControl, device_info, zone_protocol_id
 
 if TYPE_CHECKING:
@@ -218,7 +218,7 @@ class FusionPlayer(ZoneControl):
         self._attr_name = self._zone_name(self.unit, self._attr_name)
         others = self._zone_ids()
         self._attr_can_group_with = {zid for _, zid in others}
-        members = [zid for z, zid in others if s.zones[z].volume > 0]
+        members = [zid for z, zid in others if s.power and s.zones[z].volume > 0]
         self._attr_group_members = [self.protocol_id, *members] if members else []
 
         self._attr_source_list = [self._make_source(src) for _, src in sorted(s.sources.items())]
@@ -282,10 +282,19 @@ class FusionPlayer(ZoneControl):
         self.logger.debug("cmd power %s", powered)
         await self._run(self.unit.set_power(powered))
 
+    def powering_off(self) -> bool:
+        """Whether MA is switching this player off right now."""
+        issued_at = self.player.power_off_issued_at if self.player else None
+        return issued_at is not None and time.monotonic() - issued_at < POWER_OFF_WINDOW
+
     async def set_members(self, player_ids_to_add: list[str] | None = None,
                           player_ids_to_remove: list[str] | None = None) -> None:
         """A zone joins by getting its level back, and leaves by going to 0."""
         self.logger.debug("cmd set_members +%s -%s", player_ids_to_add, player_ids_to_remove)
+        if player_ids_to_remove and self.powering_off():
+            # MA ungroups a player before it switches it off. The zones go off with the unit;
+            # setting them to 0 as well would leave them silent when it comes back on.
+            player_ids_to_remove = None
         for pid in player_ids_to_remove or []:
             if isinstance(zone := self.provider.get_protocol(pid), ZoneControl):
                 await zone.leave()

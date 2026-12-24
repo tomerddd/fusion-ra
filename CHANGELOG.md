@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.2.4
+
+### Music Assistant provider
+- **Zones switch off and on.** A zone reads as off when the stereo is off or its level is 0, instead
+  of always on. Switching a zone off remembers its level and sets it to 0; switching it on restores
+  the level, and switches the stereo on if it is off (its other zones with a level come back too:
+  the stereo has one power switch).
+- **Fixed:** switching the stereo off from Music Assistant while it played in several zones silenced
+  a zone, moved the music to that zone's queue and left the stereo on ("does not support group
+  commands"). The zones no longer take over from the main zone when it goes off.
+- **Fixed:** a zone could come back silent after the stereo was switched off and on, because
+  ungrouping at power off set it to 0. Zones keep their levels through off and on.
+
 ## 0.2.3
 
 ### Music Assistant provider

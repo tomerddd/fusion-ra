@@ -4,8 +4,9 @@ A Fusion unit plays one source in all its zones and can set only each zone's vol
 per-zone mute or power. So every zone is a player of its own: the main zone (zone 1) is the
 player of the unit's AirPlay receiver (``FusionPlayer``), and zones 2..4 are ``FusionZonePlayer``.
 The main zone leads a native group of the other zones; a zone is in that group while its volume
-is above 0. Leaving the group, or muting a zone, remembers its level and sets it to 0; joining or
-unmuting restores the level. Other players (another stereo's AirPlay receiver, for example) join
+is above 0. Leaving the group, muting a zone or switching it off remembers its level and sets it to
+0; joining, unmuting or switching it on restores the level. With the unit off every zone is off and
+in no group, and keeps its level for when the unit comes back on. Other players (another stereo's AirPlay receiver, for example) join
 the main zone's group over AirPlay.
 """
 
@@ -128,8 +129,14 @@ class ZoneControl(PlayerProtocol):
             raise PlayerUnavailableError(f"{self.display_name}: the unit has not reported its volumes yet")
 
     async def leave(self) -> None:
-        """Silence the zone, remembering its level for when it comes back."""
+        """Silence the zone, remembering its level for when it comes back.
+
+        Not while the unit is off: the zone is silent already, and the unit would keep the 0 and
+        come back on without this zone.
+        """
         self._require_levels()
+        if not self.unit.state.power:
+            return
         if self.level > 0:
             self.provider.zone_levels[self.protocol_id] = self.level
             await self._run(self.unit.set_zone_volume(self.zone, 0), quiet=True)
@@ -179,7 +186,9 @@ class FusionZonePlayer(ZoneControl):
         self.main_protocol_id = main_protocol_id
         self._attr_device_info = device_info(info, mac, ip, str(zone + 1))
         # No PLAY_MEDIA: a zone has no audio path of its own; it plays in the main zone's group.
-        self._attr_supported_features = {PlayerFeature.VOLUME_SET, PlayerFeature.VOLUME_MUTE}
+        self._attr_supported_features = {
+            PlayerFeature.POWER, PlayerFeature.VOLUME_SET, PlayerFeature.VOLUME_MUTE,
+        }
         self._attr_can_group_with = {main_protocol_id}
         self._attr_needs_poll = False
         self._unsub = None
@@ -196,6 +205,34 @@ class FusionZonePlayer(ZoneControl):
             self._unsub()
             self._unsub = None
 
+    @property
+    def available_for_playback(self) -> bool:
+        """Whether the zone can play; not once MA is switching its unit off.
+
+        MA hands the music of a leader that goes off to a member that can play. A zone goes off
+        with the leader and can lead no group: MA would fail on it and never switch the unit off.
+        (Marked final in MA's base class, but it is what MA reads, live, when it picks a new
+        leader; ``available`` would also publish the zones as unavailable.)
+        """
+        main = self.provider.get_protocol(self.main_protocol_id)
+        if main is not None and main.powering_off():
+            return False
+        return super().available_for_playback
+
+    async def power(self, powered: bool) -> None:
+        """Switch this zone on or off. Off is level 0; on also switches on a unit that is off.
+
+        The unit has one power switch: switching it on brings back its other zones that have a
+        level too, and switching off its last zone leaves it on.
+        """
+        self.logger.debug("zone %s power %s", self.zone + 1, powered)
+        if not powered:
+            await self.leave()
+            return
+        if not self.unit.state.power:
+            await self._run(self.unit.set_power(True))
+        await self.join()
+
     def _on_unit_update(self) -> None:
         self._sync_from_unit()
         self.update_state()
@@ -208,5 +245,9 @@ class FusionZonePlayer(ZoneControl):
         self._sync_zone()
         s = self.unit.state
         self._attr_name = s.zones[self.zone].name or f"Zone {self.zone + 1}"
-        self._attr_synced_to = self.main_protocol_id if self.level > 0 else None
+        on = bool(s.power) and self.level > 0
+        # MA ungroups a player that reports itself off while it is synced, which would set the
+        # zone to 0: a zone that is off is in no group.
+        self._attr_powered = None if s.power is None else on
+        self._attr_synced_to = self.main_protocol_id if on else None
         self._attr_playback_state = PlaybackState.IDLE

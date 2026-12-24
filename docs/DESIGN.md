@@ -47,7 +47,15 @@ Yamaha MusicCast and AmpliPi providers. A Fusion unit has one source for all zon
 volume (canboat: mute and power are unit-wide), so:
 
 - zone 1 = the CONTROL protocol on the AirPlay player, `ZONE=main`, with SET_MEMBERS;
-- zones 2..4 = NATIVE protocols, `ZONE=2..4`, volume only, no PLAY_MEDIA;
+- zones 2..4 = NATIVE protocols, `ZONE=2..4`, volume and power, no PLAY_MEDIA;
+- a zone is on when the unit is on and its level is above 0. It must declare POWER: without it MA
+  ignores the reported state and shows the player as always on;
+- MA ungroups a player at power off (its own command, or a reported on -> off while it is grouped).
+  For a zone ungrouping means level 0, so with the unit off no zone is in a group, `leave` sends
+  nothing, and the main zone ignores removals while MA is switching it off. The RA770 keeps a level
+  it receives while off and comes back on with it;
+- MA also hands a leader's music to a member at power off. A zone can not lead, so it reports itself
+  unavailable for playback during that time;
 - group membership = level above 0. Leave/mute remembers the level and sets 0; join/unmute restores.
   The group state is read from the levels the unit reports, so it is right after a restart and
   after a change made on the stereo itself;
