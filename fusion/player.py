@@ -61,6 +61,7 @@ class FusionPlayer(ZoneControl):
         self._attr_poll_interval = 10
         self._last_status_ask = 0.0
         self._idle_since: float | None = None
+        self._member_idle_since: dict[str, float] = {}  # other Fusion stereos in the group
         self._unsub = None
         self._sync_from_unit()
 
@@ -79,7 +80,8 @@ class FusionPlayer(ZoneControl):
                 label="Auto power off (minutes)",
                 description="Switch the stereo off (all its zones) after it has been on this many "
                 "minutes without playing anything. Radio and line inputs count as playing. "
-                "0 keeps it on.",
+                "Another Fusion stereo that joined the group (the helm's, say) leaves the group "
+                "after the same time without playing, on a timer of its own. 0 keeps them on.",
                 default_value=DEFAULT_AUTO_OFF,
                 range=(0, 720),
             ),
@@ -116,6 +118,7 @@ class FusionPlayer(ZoneControl):
                 pass
         self._on_unit_update()
         await self._auto_power_off(now)
+        await self._auto_leave_members(now)
 
     # ------------------------------------------------------------------ auto power off
     def _is_idle(self) -> bool:
@@ -151,6 +154,45 @@ class FusionPlayer(ZoneControl):
             await self.unit.set_power(False)
         except (FusionConnectionError, CommandNotConfirmed) as err:
             self.logger.warning("Auto power off of %s failed: %s", self.display_name, err)
+
+    def _joined_stereos(self) -> list[Player]:
+        """Other Fusion stereos (the helm's, say) that joined this group over AirPlay or DLNA."""
+        if self.player is None:
+            return []
+        own = {self.provider.instance_id, self.provider.domain}
+        found = []
+        for pid in self.player.group_members:
+            p = self.mass.players.get_player(pid)
+            if (p is not None and p is not self.player and p.provider not in own
+                    and (p.device_info.manufacturer or "").lower() == "fusion entertainment"):
+                found.append(p)
+        return found
+
+    async def _auto_leave_members(self, now: float) -> None:
+        """Take a joined stereo out of the group once it has played nothing for the auto-off time.
+
+        Such a stereo has no power control from here: leaving the group is its "off", as joining
+        is its "on". It has a timer of its own: it may idle while this unit plays its radio.
+        """
+        minutes = int(self.get_config_value(CONF_AUTO_OFF, DEFAULT_AUTO_OFF) or 0)
+        members = {p.player_id: p for p in self._joined_stereos()} if minutes else {}
+        for pid in list(self._member_idle_since):
+            if pid not in members:
+                del self._member_idle_since[pid]
+        for pid, p in members.items():
+            if p.playback_state == PlaybackState.PLAYING:
+                self._member_idle_since.pop(pid, None)
+                continue
+            since = self._member_idle_since.setdefault(pid, now)
+            if now - since < minutes * 60:
+                continue
+            del self._member_idle_since[pid]
+            self.logger.info("%s played nothing for %s minutes: taking it out of the group",
+                             p.display_name, minutes)
+            try:
+                await self.mass.players.cmd_ungroup(pid)
+            except Exception as err:  # noqa: BLE001 - another provider's player; keep polling
+                self.logger.warning("Taking %s out of the group failed: %s", p.display_name, err)
 
     def _on_unit_update(self) -> None:
         self._sync_from_unit()

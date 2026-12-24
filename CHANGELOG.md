@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.3
+
+### Music Assistant provider
+- **Auto power off for joined stereos:** another Fusion stereo that joined the group over AirPlay
+  or DLNA (the helm's, say) leaves the group once it has played nothing for the auto power off
+  time, on a timer of its own. It has no power control from here, so leaving the group is its "off".
+
 ## 0.2.2
 
 ### Music Assistant provider
